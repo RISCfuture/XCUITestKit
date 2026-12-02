@@ -197,7 +197,7 @@ jobs:
           echo "version=${version#ruby-}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.346.0
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
@@ -247,7 +247,7 @@ jobs:
           echo "version=${version#ruby-}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.346.0
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
@@ -342,7 +342,7 @@ jobs:
           echo "version=${version#ruby-}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.346.0
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
@@ -441,7 +441,7 @@ jobs:
           echo "version=${version#ruby-}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1.336.0
+        uses: ruby/setup-ruby@v1.346.0
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
