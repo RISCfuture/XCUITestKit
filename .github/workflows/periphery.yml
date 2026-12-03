@@ -4,13 +4,8 @@ on:
     branches: [main]
   pull_request:
 jobs:
-  route:
-    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@1.1.0
-    permissions:
-      contents: read
   periphery:
-    needs: route
-    runs-on: ${{ fromJSON(needs.route.outputs.macos-latest) }}
+    runs-on: macos-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
