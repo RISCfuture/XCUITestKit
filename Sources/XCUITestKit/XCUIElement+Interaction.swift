@@ -158,18 +158,51 @@ extension XCUIElement {
     timeout: TimeInterval = ScaledTimeouts.short,
     pollInterval: TimeInterval = XCUIElement.framePollInterval
   ) -> Bool {
+    pollUntilFrameStable(timeout: timeout, pollInterval: pollInterval) { true }
+  }
+
+  /**
+   Poll until the element exists, is hittable, and its frame has stopped moving, returning whether
+   it got there before `timeout`.
+
+   Where ``waitUntilFrameStable(timeout:pollInterval:)`` reads the frame of an element that already
+   exists, this may be called before the element appears, and it also waits for the element to be
+   hittable. Use it before the first click on something that has just opened.
+
+   On macOS, call it on a window that has just opened or been resized. A window's controls can be
+   queryable while the window is still animating into place or sits behind another window, and a
+   click sent then lands on the wrong control or finds no hit point. A window is hittable only while
+   it is on screen and frontmost at its hit point.
+   */
+  @discardableResult
+  public func waitUntilSettled(timeout: TimeInterval = ScaledTimeouts.element) -> Bool {
+    pollUntilFrameStable(timeout: timeout, pollInterval: Self.framePollInterval) {
+      exists && !frame.isEmpty && isHittable
+    }
+  }
+
+  private func pollUntilFrameStable(
+    timeout: TimeInterval,
+    pollInterval: TimeInterval,
+    whileReady isReady: () -> Bool
+  ) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     var lastFrame: CGRect = .null
     var stableHits: UInt = 0
 
     while Date() < deadline {
-      let current = frame
-      if current == lastFrame {
-        stableHits += 1
-        if stableHits >= Self.requiredStableFrameReads { return true }
+      if isReady() {
+        let current = frame
+        if current == lastFrame {
+          stableHits += 1
+          if stableHits >= Self.requiredStableFrameReads { return true }
+        } else {
+          stableHits = 0
+          lastFrame = current
+        }
       } else {
         stableHits = 0
-        lastFrame = current
+        lastFrame = .null
       }
       Thread.sleep(forTimeInterval: pollInterval)
     }

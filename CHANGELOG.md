@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `XCUIElement.waitUntilSettled(timeout:)` waits until an element exists, is hittable, and its
+  frame has stopped moving, returning whether it got there. Unlike `waitUntilFrameStable`, it can be
+  called before the element appears. On macOS, use it on a window that has just opened or been
+  resized: its controls are queryable while the window is still animating or sits behind another
+  window, and a first click sent then lands on the wrong control or finds no hit point.
+
 ## [1.4.0] - 2026-11-17
 
 ### Added
