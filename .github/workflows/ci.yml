@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   route:
-    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@1.1.0
+    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@404aac45b615cb9e43e5b3cd14c38be4d23efafa
     permissions:
       contents: read
   tests:
@@ -24,9 +24,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-26]
     needs: route
-    runs-on: ${{ (matrix.os == 'macos-26' || matrix.os == 'macos-latest') && fromJSON(needs.route.outputs[matrix.os]) || matrix.os }}
+    runs-on: ${{ fromJSON(needs.route.outputs[matrix.os]) }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: maxim-lobanov/setup-xcode@v1.7.0
@@ -79,7 +79,8 @@ jobs:
   documentation:
     name: Build Documentation
     if: github.event_name != 'push'
-    runs-on: macos-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.macos-latest) }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: maxim-lobanov/setup-xcode@v1.7.0
