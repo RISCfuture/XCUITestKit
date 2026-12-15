@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ios-ci.yml`'s rescue pass reruns failed Swift Testing tests. It selected none of them, because
+  `-only-testing:` matches a Swift Testing function only with its `()`.
+  The rescue pass also fails unless every failed test ran again.
+
 ## [1.5.0] - 2026-12-02
 
 ### Added

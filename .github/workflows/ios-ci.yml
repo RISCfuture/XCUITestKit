@@ -324,11 +324,28 @@ jobs:
             results_json "$1" | jq "$failing_filter | length"
           }
 
-          # The same predicate, but qualified with the enclosing bundle and with
-          # the `()` suffix stripped, so each line is an `-only-testing:`
-          # argument: `<test target>/<suite>/<method>`.
+          # The same predicate over each test case qualified with its enclosing
+          # bundle, as `<test target>/<nodeIdentifier>`.
           # shellcheck disable=SC2016  # `\(…)` is jq interpolation, not shell
-          only_testing_filter='[.testNodes[]? | recurse(.children[]?) | select(.nodeType? | test("test bundle$")) | .name as $bundle | recurse(.children[]?) | select(.nodeType? == "Test Case") | {bundle: $bundle, name: (.nodeIdentifier // .name), result}] | group_by(.name) | map(select([.[].result] | any(. == "Passed" or . == "Skipped" or . == "Expected Failure") | not)) | .[] | "\(.[0].bundle)/\(.[0].name | sub("\\(\\)$"; ""))"'
+          bundled_failing_filter='[.testNodes[]? | recurse(.children[]?) | select(.nodeType? | test("test bundle$")) | .name as $bundle | recurse(.children[]?) | select(.nodeType? == "Test Case") | {id: "\($bundle)/\(.nodeIdentifier // .name)", url: (.nodeIdentifierURL // ""), result}] | group_by(.id) | map(select([.[].result] | any(. == "Passed" or . == "Skipped" or . == "Expected Failure") | not) | .[0])'
+
+          # Each failing test as an `-only-testing:` argument. xcresulttool
+          # writes `()` after every test, but `-only-testing:` names an XCTest
+          # method without it and a Swift Testing function with it. Only a
+          # Swift Testing function's identifier URL ends in `()`, whatever the
+          # function is called.
+          only_testing_filter="$bundled_failing_filter"' | .[] | if (.url | endswith("()")) then .id else (.id | sub("\\(\\)$"; "")) end'
+
+          # Every test case the result bundle ran, in the same form.
+          # shellcheck disable=SC2016  # `\(…)` is jq interpolation, not shell
+          executed_ids_filter='[.testNodes[]? | recurse(.children[]?) | select(.nodeType? | test("test bundle$")) | .name as $bundle | recurse(.children[]?) | select(.nodeType? == "Test Case") | "\($bundle)/\(.nodeIdentifier // .name)"] | unique | .[]'
+
+          # Failing tests in $1 that never ran in $2.
+          unrun_failures() {
+            comm -23 \
+              <(results_json "$1" | jq -r "$bundled_failing_filter | .[].id" | sort -u) \
+              <(results_json "$2" | jq -r "$executed_ids_filter" | sort -u)
+          }
 
           for attempt in $(seq 1 "$ATTEMPTS"); do
             echo "::group::UI test attempt $attempt/$ATTEMPTS"
@@ -374,8 +391,10 @@ jobs:
           run_ui "$RESCUE_RESULT" "${only_args[@]}"
           echo "::endgroup::"
 
-          if [ "$(executed_count "$RESCUE_RESULT")" -eq 0 ]; then
-            echo "Rescue pass executed no tests; treating the original failures as real."
+          UNRUN=$(unrun_failures "$RESULT" "$RESCUE_RESULT")
+          if [ -n "$UNRUN" ]; then
+            echo "Rescue pass did not run every failed test; treating the original failures as real:"
+            echo "$UNRUN"
             exit 1
           fi
 
