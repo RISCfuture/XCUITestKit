@@ -1,37 +1,25 @@
-import XCTest
+import Testing
 
 @testable import XCUITestKit
 
-final class EnteredValueTests: XCTestCase {
-  func testAcceptsAValueTypedIntoAnEmptyField() {
-    XCTAssertTrue(EnteredValue.matches(typed: "Alpha", readBack: "Alpha"))
+struct `Matching an entered value` {
+  @Test(arguments: [
+    ("Alpha", "Alpha"),
+    ("4550", "4,550 lb"),
+    ("1.0", "1"),
+    ("Alpha", " Alpha ")
+  ])
+  func `accepts a read-back that reflects the typed text`(typed: String, readBack: String) {
+    #expect(EnteredValue.matches(typed: typed, readBack: readBack))
   }
 
-  func testRejectsTypedTextAppendedToWhatTheFieldHeld() {
-    XCTAssertFalse(EnteredValue.matches(typed: "BackNav", readBack: "New TargetBackNav"))
-  }
-
-  func testRejectsTypedTextPrependedToWhatTheFieldHeld() {
-    XCTAssertFalse(EnteredValue.matches(typed: "BackNav", readBack: "BackNavNew Target"))
-  }
-
-  func testAcceptsANumberTheFieldRegroupedAndSuffixedWithAUnit() {
-    XCTAssertTrue(EnteredValue.matches(typed: "4550", readBack: "4,550 lb"))
-  }
-
-  func testAcceptsANumberTheFieldDroppedATrailingZeroFrom() {
-    XCTAssertTrue(EnteredValue.matches(typed: "1.0", readBack: "1"))
-  }
-
-  func testRejectsANumberTheFieldMisplacedTheDecimalPointIn() {
-    XCTAssertFalse(EnteredValue.matches(typed: "4000", readBack: "40.0"))
-  }
-
-  func testRejectsANumberTypedOnTopOfDigitsTheFieldStillHeld() {
-    XCTAssertFalse(EnteredValue.matches(typed: "5", readBack: "5,554"))
-  }
-
-  func testIgnoresSurroundingWhitespace() {
-    XCTAssertTrue(EnteredValue.matches(typed: "Alpha", readBack: " Alpha "))
+  @Test(arguments: [
+    ("BackNav", "New TargetBackNav"),
+    ("BackNav", "BackNavNew Target"),
+    ("4000", "40.0"),
+    ("5", "5,554")
+  ])
+  func `rejects a read-back that does not reflect the typed text`(typed: String, readBack: String) {
+    #expect(!EnteredValue.matches(typed: typed, readBack: readBack))
   }
 }

@@ -1,5 +1,7 @@
 #if os(macOS)
-  public import XCTest
+  public import Foundation
+  public import Testing
+  public import XCUIAutomation
 
   @MainActor
   extension XCUIApplication {
@@ -23,21 +25,19 @@
      - Parameters:
        - title: The tab's label, as given to its `tabItem`.
        - timeout: How long to wait for the tab control. Defaults to `ScaledTimeouts.element`.
-       - file: Source file to attribute a failure to. Defaults to the caller's.
-       - line: Source line to attribute a failure to. Defaults to the caller's.
+       - sourceLocation: Where to attribute a failure. Defaults to the caller's location.
      - Returns: the tab button element (already clicked).
      */
     @discardableResult
     public func selectTab(
       _ title: String,
       timeout: TimeInterval = ScaledTimeouts.element,
-      file: StaticString = #filePath,
-      line: UInt = #line
-    ) -> XCUIElement {
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> XCUIElement {
       let tab = buttons.matching(NSPredicate(format: "title == %@ OR label == %@", title, title))
         .firstMatch
-      if !tab.wait(timeout: timeout) {
-        XCTFail("Tab “\(title)” not found within \(timeout)s", file: file, line: line)
+      if await !tab.wait(timeout: timeout) {
+        Issue.record("Tab “\(title)” not found within \(timeout)s", sourceLocation: sourceLocation)
       }
       tab.click()
       return tab
@@ -50,10 +50,10 @@
      - Returns: the settings window element, whether or not it appeared within `timeout`.
      */
     @discardableResult
-    public func openSettings(timeout: TimeInterval = ScaledTimeouts.element) -> XCUIElement {
+    public func openSettings(timeout: TimeInterval = ScaledTimeouts.element) async -> XCUIElement {
       typeKey(",", modifierFlags: .command)
       let window = windows.matching(identifier: Self.settingsWindowIdentifier).firstMatch
-      window.wait(timeout: timeout)
+      await window.wait(timeout: timeout)
       return window
     }
 
@@ -71,24 +71,21 @@
      - Parameters:
        - title: The tab's label, as given to its `tabItem`.
        - timeout: How long to wait for the switch. Defaults to `ScaledTimeouts.element`.
-       - file: Source file to attribute a failure to. Defaults to the caller's.
-       - line: Source line to attribute a failure to. Defaults to the caller's.
+       - sourceLocation: Where to attribute a failure. Defaults to the caller's location.
      - Returns: the settings window element.
      */
     @discardableResult
     public func selectSettingsTab(
       _ title: String,
       timeout: TimeInterval = ScaledTimeouts.element,
-      file: StaticString = #filePath,
-      line: UInt = #line
-    ) -> XCUIElement {
-      selectTab(title, timeout: timeout, file: file, line: line)
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> XCUIElement {
+      await selectTab(title, timeout: timeout, sourceLocation: sourceLocation)
       let window = windows.matching(identifier: Self.settingsWindowIdentifier).firstMatch
-      if !window.waitFor(NSPredicate(format: "title == %@", title), timeout: timeout) {
-        XCTFail(
+      if await !window.waitFor(NSPredicate(format: "title == %@", title), timeout: timeout) {
+        Issue.record(
           "Settings did not switch to the “\(title)” tab within \(timeout)s",
-          file: file,
-          line: line
+          sourceLocation: sourceLocation
         )
       }
       return window

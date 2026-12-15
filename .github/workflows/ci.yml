@@ -19,8 +19,8 @@ jobs:
   tests:
     name: Build and Test
     # XCUITestKit links XCUIApplication/XCUIElement, which ship with Xcode's
-    # XCTest — not the swift.org toolchain or Linux — so build with the runner's
-    # Xcode rather than SwiftyLab/setup-swift, and skip the Linux matrix.
+    # XCUIAutomation — not the swift.org toolchain or Linux — so build with the
+    # runner's Xcode rather than SwiftyLab/setup-swift, and skip the Linux matrix.
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +44,15 @@ jobs:
           key: swiftpm-tests-${{ matrix.os }}-${{ steps.toolchain.outputs.xcode }}-${{ hashFiles('Package.resolved') }}
       - name: Build
         run: swift build -v
+      - name: Build for iOS
+        # The iOS-only helpers (SystemAlert, text entry, pickers) compile only
+        # against the iOS SDK, which `swift build` on macOS never uses.
+        run: |
+          xcodebuild build \
+            -scheme XCUITestKit-Package \
+            -destination generic/platform=iOS \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
       - name: Test
         run: swift test -v
   lint:

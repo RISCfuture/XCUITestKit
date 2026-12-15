@@ -1,5 +1,7 @@
 #if os(iOS)
-  public import XCTest
+  import Foundation
+  public import Testing
+  public import XCUIAutomation
 
   @MainActor
   extension XCUIElement {
@@ -47,7 +49,7 @@
        `typeText` burst. Set this for fields backed by a self-canonicalizing
        formatter (e.g. a fractional/decimal-shift `TextField(value:format:)`)
        where a single burst can race the format round-trip and corrupt the
-       buffer (typing `2.4` can land `0.24`). XCUITest waits for app-idle
+       buffer (typing `2.4` can land `0.24`). XCUIAutomation waits for app-idle
        between per-character calls, giving the canonical sync time to settle.
      - Parameter replacingSelection: Type over the field's on-focus selection
        instead of emptying it first. Set this for a `.selectAllOnFocus()` field,
@@ -78,6 +80,8 @@
        keyboard-accessory Done button's identifier for `numberPad`/`decimalPad`
        fields that have no Return key, so dismissal is deterministic rather than
        relying on the nav-bar/swipe fallbacks.
+     - Parameter sourceLocation: Where to attribute a failure. Defaults to the
+       caller's location.
      */
     public func clearAndType(
       _ text: String,
@@ -86,22 +90,22 @@
       replacingSelection: Bool = false,
       verifying: Bool = false,
       doneButtonIdentifier: String? = nil,
-      file: StaticString = #filePath,
-      line: UInt = #line
-    ) {
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
       dismissCoveringPopover(in: app)
 
       let attempts = verifying ? Self.entryAttempts : 1
       for attempt in 1...attempts {
         let isLastAttempt = attempt == attempts
 
-        guard focusAndSurfaceKeyboard() else {
+        guard await focusAndSurfaceKeyboard() else {
           if isLastAttempt {
-            XCTFail(
-              "Keyboard never surfaced for text field after \(Self.keyboardSurfaceAttempts) taps; "
-                + "aborting before typing into \(self)",
-              file: file,
-              line: line
+            Issue.record(
+              Comment(
+                rawValue: "Keyboard never surfaced for text field after "
+                  + "\(Self.keyboardSurfaceAttempts) taps; aborting before typing into \(self)"
+              ),
+              sourceLocation: sourceLocation
             )
           }
           continue
@@ -110,20 +114,21 @@
         // A `.selectAllOnFocus()` field arrives with its value selected, and typing
         // over that selection replaces it — clearing such a field first is what
         // corrupts it. A retry clears anyway, for the pass whose selection raced.
-        if !replacingSelection || attempt > 1 { clearExistingText() }
+        if !replacingSelection || attempt > 1 { await clearExistingText() }
         type(text, perCharacter: perCharacter || attempt > 1)
-        app.dismissKeyboardStable(doneButtonIdentifier: doneButtonIdentifier)
+        await app.dismissKeyboardStable(doneButtonIdentifier: doneButtonIdentifier)
 
         guard verifying else { return }
         if committed(text) { return }
 
         if isLastAttempt {
-          XCTFail(
-            "Field did not accept “\(text)” after \(attempts) attempts; reads "
-              + "“\((value as? String) ?? "")”. A TextField(value:format:) binding may not be "
-              + "committing on keyboard dismissal.",
-            file: file,
-            line: line
+          Issue.record(
+            Comment(
+              rawValue: "Field did not accept “\(text)” after \(attempts) attempts; reads "
+                + "“\((value as? String) ?? "")”. A TextField(value:format:) binding may not be "
+                + "committing on keyboard dismissal."
+            ),
+            sourceLocation: sourceLocation
           )
         }
       }
@@ -147,10 +152,10 @@
       if popover.exists { popover.tap() }
     }
 
-    private func focusAndSurfaceKeyboard() -> Bool {
+    private func focusAndSurfaceKeyboard() async -> Bool {
       for _ in 0..<Self.keyboardSurfaceAttempts {
         forceTap()
-        if waitForKeyboardFocus(timeout: ScaledTimeouts.scaled(Self.keyboardSurfaceTimeout)) {
+        if await waitForKeyboardFocus(timeout: ScaledTimeouts.scaled(Self.keyboardSurfaceTimeout)) {
           return true
         }
       }
@@ -169,8 +174,8 @@
     /// opaque "Neither element nor any descendant has keyboard focus." Requiring
     /// this element to be first responder forces the tap to retry until it
     /// actually takes.
-    private func waitForKeyboardFocus(timeout: TimeInterval) -> Bool {
-      waitFor(NSPredicate(format: "hasKeyboardFocus == true"), timeout: timeout)
+    private func waitForKeyboardFocus(timeout: TimeInterval) async -> Bool {
+      await waitFor(NSPredicate(format: "hasKeyboardFocus == true"), timeout: timeout)
     }
 
     /// Put the caret after the field's last character, keeping first responder.
@@ -182,15 +187,14 @@
     /// dispatches into a window that has none, failing the test outright with
     /// "Neither element nor any descendant has keyboard focus". Re-focusing when
     /// that happens keeps the clear going on a field the tap missed.
-    private func moveCaretToEnd() {
+    private func moveCaretToEnd() async {
       coordinate(withNormalizedOffset: Self.fieldEndOffset).tap()
-      guard !waitForKeyboardFocus(timeout: ScaledTimeouts.scaled(Self.caretSettleSeconds)) else {
-        return
-      }
-      _ = focusAndSurfaceKeyboard()
+      guard await !waitForKeyboardFocus(timeout: ScaledTimeouts.scaled(Self.caretSettleSeconds))
+      else { return }
+      _ = await focusAndSurfaceKeyboard()
     }
 
-    private func clearExistingText() {
+    private func clearExistingText() async {
       let placeholder = placeholderValue ?? ""
       for _ in 0..<Self.clearAttempts {
         let current = (value as? String) ?? ""
@@ -200,7 +204,7 @@
         // is unreliable on iPad iOS 26 — it registers as word selection or fails
         // as "not hittable" — so clear with backspaces instead. A couple of extra
         // deletes cover any caret-position slack and no-op on an empty field.
-        moveCaretToEnd()
+        await moveCaretToEnd()
         typeText(
           String(
             repeating: XCUIKeyboardKey.delete.rawValue,

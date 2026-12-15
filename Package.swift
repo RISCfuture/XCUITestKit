@@ -12,10 +12,10 @@ let upcomingFeatures: [SwiftSetting] = [
   .strictMemorySafety()
 ]
 
-// XCUITestKit links XCTest, which on Apple platforms vends the XCUI* automation
-// types. It is meant to be added to an app's UI-test bundle and built with
-// Xcode's toolchain (the open-source swift.org toolchain's XCTest does not
-// include XCUIApplication/XCUIElement).
+// XCUITestKit links XCUIAutomation, which vends the XCUI* automation types, and
+// Swift Testing, which it reports failures through. It is meant to be added to
+// an app's UI-test bundle and built with Xcode's toolchain: XCUIAutomation
+// ships only with Xcode, not with the open-source swift.org toolchain.
 let package = Package(
   name: "XCUITestKit",
   platforms: [

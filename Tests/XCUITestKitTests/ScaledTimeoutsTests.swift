@@ -1,42 +1,34 @@
-import XCTest
+import Testing
 
 @testable import XCUITestKit
 
-final class ScaledTimeoutsTests: XCTestCase {
-  func testResolvesPositiveValue() {
-    XCTAssertEqual(
-      ScaledTimeouts.resolveMultiplier(from: ["XCUITEST_TIMEOUT_MULTIPLIER": "3"]),
-      .valid(3)
-    )
+struct `Scaling timeouts` {
+  private static func environment(_ value: String) -> [String: String] {
+    [ScaledTimeouts.multiplierEnvironmentVariableName: value]
   }
 
-  func testReportsUnsetWhenMissing() {
-    XCTAssertEqual(ScaledTimeouts.resolveMultiplier(from: [:]), .unset)
+  @Test
+  func `resolves a positive multiplier`() {
+    #expect(ScaledTimeouts.resolveMultiplier(from: Self.environment("3")) == .valid(3))
   }
 
-  func testReportsMalformedForNonPositiveAndNonNumericValues() {
-    XCTAssertEqual(
-      ScaledTimeouts.resolveMultiplier(from: ["XCUITEST_TIMEOUT_MULTIPLIER": "0"]),
-      .malformed("0")
-    )
-    XCTAssertEqual(
-      ScaledTimeouts.resolveMultiplier(from: ["XCUITEST_TIMEOUT_MULTIPLIER": "-2"]),
-      .malformed("-2")
-    )
-    XCTAssertEqual(
-      ScaledTimeouts.resolveMultiplier(from: ["XCUITEST_TIMEOUT_MULTIPLIER": "abc"]),
-      .malformed("abc")
-    )
+  @Test
+  func `reports an unset multiplier when the variable is missing`() {
+    #expect(ScaledTimeouts.resolveMultiplier(from: [:]) == .unset)
   }
 
-  func testActiveMultiplierDefaultsToOneWhenUnset() {
-    XCTAssertEqual(ScaledTimeouts.activeMultiplier(from: [:]), 1)
+  @Test(arguments: ["0", "-2", "abc"])
+  func `reports a non-positive or non-numeric multiplier as malformed`(value: String) {
+    #expect(ScaledTimeouts.resolveMultiplier(from: Self.environment(value)) == .malformed(value))
   }
 
-  func testActiveMultiplierUsesPositiveValue() {
-    XCTAssertEqual(
-      ScaledTimeouts.activeMultiplier(from: ["XCUITEST_TIMEOUT_MULTIPLIER": "4"]),
-      4
-    )
+  @Test
+  func `scales by one when the variable is unset`() {
+    #expect(ScaledTimeouts.activeMultiplier(from: [:]) == 1)
+  }
+
+  @Test
+  func `scales by a positive multiplier`() {
+    #expect(ScaledTimeouts.activeMultiplier(from: Self.environment("4")) == 4)
   }
 }

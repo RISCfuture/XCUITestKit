@@ -14,9 +14,10 @@ enum Repetition {
     limit: UInt,
     reading: () -> Reading,
     gesture: () -> Void
-  ) -> Bool {
+  ) async -> Bool {
     var before = reading()
     for _ in 0..<limit {
+      await Polling.suspend()
       gesture()
       let after = reading()
       if after == before { return true }

@@ -1,5 +1,5 @@
 #if os(macOS)
-  public import XCTest
+  public import XCUIAutomation
 
   @MainActor
   extension XCUIApplication {
@@ -36,14 +36,14 @@
       openingWith key: String? = nil,
       modifiers: XCUIElement.KeyModifierFlags = .command,
       timeout: TimeInterval = ScaledTimeouts.element
-    ) -> XCUIElement {
+    ) async -> XCUIElement {
       let window = windows[title]
       if let key {
         typeKey(key, modifierFlags: modifiers)
-      } else if window.wait(timeout: timeout) {
+      } else if await window.wait(timeout: timeout) {
         window.click()
       }
-      window.wait(timeout: timeout)
+      await window.wait(timeout: timeout)
       return window
     }
   }

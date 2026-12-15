@@ -1,4 +1,4 @@
-public import XCTest
+public import XCUIAutomation
 
 @MainActor
 extension XCUIElement {
@@ -86,7 +86,7 @@ extension XCUIElement {
     to value: Bool,
     in app: XCUIApplication = XCUIApplication(),
     maxAttempts: UInt = 5
-  ) -> Bool {
+  ) async -> Bool {
     let leaving = value ? "0" : "1"
     let wanted = NSPredicate(format: "value == %@", value ? "1" : "0")
 
@@ -94,8 +94,9 @@ extension XCUIElement {
       let leavingChild = switches[leaving]
       guard leavingChild.exists || isOn != value else { return true }
 
-      app.scrollIntoSafeBand(self)
-      waitUntilFrameStable()
+      dismissHandledSystemAlert()
+      await app.scrollIntoSafeBand(self)
+      await waitUntilFrameStable()
 
       let hold = Self.holdDuration(forAttempt: attempt)
       if leavingChild.exists {
@@ -104,7 +105,7 @@ extension XCUIElement {
         pressWhereTheSwitchIs(holdingFor: hold)
       }
 
-      if waitFor(wanted, timeout: ScaledTimeouts.short) { return true }
+      if await waitFor(wanted, timeout: ScaledTimeouts.short) { return true }
     }
 
     return isOn == value

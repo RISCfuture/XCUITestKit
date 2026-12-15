@@ -1,12 +1,14 @@
 #if os(iOS)
-  public import XCTest
+  public import Foundation
+  public import Testing
+  public import XCUIAutomation
 
   @MainActor
   extension XCUIApplication {
     /**
      Choose an option from a menu-style SwiftUI `Picker`: open `picker`, then tap `option` beneath it.
 
-     The iOS counterpart to ``clickMenuItem(_:in:timeout:file:line:)``. A `Picker` in a `Form`
+     The iOS counterpart to ``clickMenuItem(_:in:timeout:sourceLocation:)``. A `Picker` in a `Form`
      renders as a pop-up button whose options exist only while the menu is open, so both halves
      have to happen in one helper — the option cannot be queried beforehand.
 
@@ -23,6 +25,7 @@
        - picker: The accessibility identifier of the picker to open.
        - timeout: How long to wait for the picker and then the option. Defaults to
          ``ScaledTimeouts/element``.
+       - sourceLocation: Where to attribute a failure. Defaults to the caller's location.
      - Returns: The option element (already tapped), or `nil` if the picker or option never
        appeared, having failed the test.
      */
@@ -31,17 +34,17 @@
       _ option: String,
       in picker: String,
       timeout: TimeInterval = ScaledTimeouts.element,
-      file: StaticString = #filePath,
-      line: UInt = #line
-    ) -> XCUIElement? {
-      guard openPicker(picker, timeout: timeout, file: file, line: line) else { return nil }
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> XCUIElement? {
+      guard await openPicker(picker, timeout: timeout, sourceLocation: sourceLocation) else {
+        return nil
+      }
 
       let item = buttons[option]
-      guard item.wait(timeout: timeout) else {
-        XCTFail(
+      guard await item.wait(timeout: timeout) else {
+        Issue.record(
           "Could not find option \"\(option)\" in picker \"\(picker)\"",
-          file: file,
-          line: line
+          sourceLocation: sourceLocation
         )
         return nil
       }
@@ -56,23 +59,22 @@
     private func openPicker(
       _ picker: String,
       timeout: TimeInterval,
-      file: StaticString,
-      line: UInt
-    ) -> Bool {
+      sourceLocation: SourceLocation
+    ) async -> Bool {
       let control = buttons[picker]
       let container = collectionViews.firstMatch
 
-      if container.exists, container.makeVisible(element: control) == nil {
+      if container.exists, await container.makeVisible(element: control) == nil {
         scrollToTop()
-        _ = container.makeVisible(element: control)
+        _ = await container.makeVisible(element: control)
       }
 
-      guard control.wait(timeout: timeout) else {
-        XCTFail("Could not find picker \"\(picker)\"", file: file, line: line)
+      guard await control.wait(timeout: timeout) else {
+        Issue.record("Could not find picker \"\(picker)\"", sourceLocation: sourceLocation)
         return false
       }
 
-      scrollIntoSafeBand(control)
+      await scrollIntoSafeBand(control)
       control.forceTap()
       return true
     }

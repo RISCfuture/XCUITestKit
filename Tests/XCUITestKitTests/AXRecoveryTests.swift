@@ -1,65 +1,60 @@
-import XCTest
+import Testing
 
 @testable import XCUITestKit
 
 @MainActor
-final class AXRecoveryTests: XCTestCase {
-  func testRunsActionOnceWhenImmediatelyHealthy() {
-    var actionCount = 0
-    var relaunchCount = 0
-    let result = AXRecovery.run(
-      isHealthy: { true },
-      relaunch: { relaunchCount += 1 },
-      action: { actionCount += 1 }
-    )
-    XCTAssertTrue(result)
-    XCTAssertEqual(actionCount, 1)
-    XCTAssertEqual(relaunchCount, 0)
-  }
-
-  func testRelaunchesOnceThenSucceeds() {
-    var actionCount = 0
-    var relaunchCount = 0
+struct `Recovering the accessibility server` {
+  /// Runs ``AXRecovery`` with a health probe that answers `health(n)` on its `n`th check.
+  private func recover(maxAttempts: UInt, health: @escaping (Int) -> Bool) async -> Outcome {
+    var outcome = Outcome(isHealthy: false)
     var healthChecks = 0
-    let result = AXRecovery.run(
-      maxAttempts: 2,
+    outcome.isHealthy = await AXRecovery.run(
+      maxAttempts: maxAttempts,
       isHealthy: {
         healthChecks += 1
-        return healthChecks >= 2
+        return health(healthChecks)
       },
-      relaunch: { relaunchCount += 1 },
-      action: { actionCount += 1 }
+      relaunch: { outcome.relaunches += 1 },
+      action: { outcome.actions += 1 }
     )
-    XCTAssertTrue(result)
-    XCTAssertEqual(actionCount, 2)
-    XCTAssertEqual(relaunchCount, 1)
+    return outcome
   }
 
-  func testReturnsFalseAndRelaunchesBetweenAttempts() {
-    var actionCount = 0
-    var relaunchCount = 0
-    let result = AXRecovery.run(
-      maxAttempts: 3,
-      isHealthy: { false },
-      relaunch: { relaunchCount += 1 },
-      action: { actionCount += 1 }
-    )
-    XCTAssertFalse(result)
-    XCTAssertEqual(actionCount, 3)
-    XCTAssertEqual(relaunchCount, 2)
+  @Test
+  func `runs the action once when the app is healthy at once`() async {
+    let outcome = await recover(maxAttempts: 2) { _ in true }
+    #expect(outcome.isHealthy)
+    #expect(outcome.actions == 1)
+    #expect(outcome.relaunches == 0)
   }
 
-  func testClampsAttemptsToAtLeastOne() {
-    var actionCount = 0
-    var relaunchCount = 0
-    let result = AXRecovery.run(
-      maxAttempts: 0,
-      isHealthy: { false },
-      relaunch: { relaunchCount += 1 },
-      action: { actionCount += 1 }
-    )
-    XCTAssertFalse(result)
-    XCTAssertEqual(actionCount, 1)
-    XCTAssertEqual(relaunchCount, 0)
+  @Test
+  func `relaunches once and succeeds when the second check is healthy`() async {
+    let outcome = await recover(maxAttempts: 2) { $0 >= 2 }
+    #expect(outcome.isHealthy)
+    #expect(outcome.actions == 2)
+    #expect(outcome.relaunches == 1)
+  }
+
+  @Test
+  func `relaunches between attempts and reports failure when never healthy`() async {
+    let outcome = await recover(maxAttempts: 3) { _ in false }
+    #expect(!outcome.isHealthy)
+    #expect(outcome.actions == 3)
+    #expect(outcome.relaunches == 2)
+  }
+
+  @Test
+  func `makes at least one attempt`() async {
+    let outcome = await recover(maxAttempts: 0) { _ in false }
+    #expect(!outcome.isHealthy)
+    #expect(outcome.actions == 1)
+    #expect(outcome.relaunches == 0)
+  }
+
+  private struct Outcome {
+    var isHealthy: Bool
+    var actions = 0
+    var relaunches = 0
   }
 }

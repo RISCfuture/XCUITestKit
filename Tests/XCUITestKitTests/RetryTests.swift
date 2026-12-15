@@ -1,54 +1,49 @@
-import XCTest
+import Testing
 
 @testable import XCUITestKit
 
 @MainActor
-final class RetryTests: XCTestCase {
-  func testRunsActionOnceWhenConditionHoldsImmediately() async {
-    var actionCount = 0
-    let result = await Retry.untilVerified(
-      maxAttempts: 3,
+struct `Retrying an action until verified` {
+  /// Runs ``Retry`` with a condition that answers `condition(n)` after the `n`th action.
+  private func retry(
+    maxAttempts: UInt,
+    until condition: @escaping (Int) -> Bool
+  ) async -> (verified: Bool, actions: Int) {
+    var actions = 0
+    let verified = await Retry.untilVerified(
+      maxAttempts: maxAttempts,
       interval: 0,
-      action: { actionCount += 1 },
-      until: { true }
+      action: { actions += 1 },
+      until: { condition(actions) }
     )
-    XCTAssertTrue(result)
-    XCTAssertEqual(actionCount, 1)
+    return (verified, actions)
   }
 
-  func testRetriesUntilConditionHolds() async {
-    var actionCount = 0
-    let result = await Retry.untilVerified(
-      maxAttempts: 5,
-      interval: 0,
-      action: { actionCount += 1 },
-      until: { actionCount >= 3 }
-    )
-    XCTAssertTrue(result)
-    XCTAssertEqual(actionCount, 3)
+  @Test
+  func `runs the action once when the condition holds at once`() async {
+    let outcome = await retry(maxAttempts: 3) { _ in true }
+    #expect(outcome.verified)
+    #expect(outcome.actions == 1)
   }
 
-  func testReturnsFalseAfterExhaustingAttempts() async {
-    var actionCount = 0
-    let result = await Retry.untilVerified(
-      maxAttempts: 4,
-      interval: 0,
-      action: { actionCount += 1 },
-      until: { false }
-    )
-    XCTAssertFalse(result)
-    XCTAssertEqual(actionCount, 4)
+  @Test
+  func `retries until the condition holds`() async {
+    let outcome = await retry(maxAttempts: 5) { $0 >= 3 }
+    #expect(outcome.verified)
+    #expect(outcome.actions == 3)
   }
 
-  func testClampsAttemptsToAtLeastOne() async {
-    var actionCount = 0
-    let result = await Retry.untilVerified(
-      maxAttempts: 0,
-      interval: 0,
-      action: { actionCount += 1 },
-      until: { false }
-    )
-    XCTAssertFalse(result)
-    XCTAssertEqual(actionCount, 1)
+  @Test
+  func `reports failure after exhausting its attempts`() async {
+    let outcome = await retry(maxAttempts: 4) { _ in false }
+    #expect(!outcome.verified)
+    #expect(outcome.actions == 4)
+  }
+
+  @Test
+  func `makes at least one attempt`() async {
+    let outcome = await retry(maxAttempts: 0) { _ in false }
+    #expect(!outcome.verified)
+    #expect(outcome.actions == 1)
   }
 }

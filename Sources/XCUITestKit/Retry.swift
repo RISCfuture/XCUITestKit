@@ -1,4 +1,4 @@
-public import XCTest
+public import XCUIAutomation
 
 /**
  Generic retry for flaky UI interactions: perform an action, verify the
@@ -20,7 +20,7 @@ public enum Retry {
    ```swift
    await Retry.untilVerified(
      action: { nextButton.forceTap() },
-     until: { detailScreen.wait() }
+     until: { await detailScreen.wait() }
    )
    ```
    */
@@ -64,7 +64,7 @@ extension XCUIElement {
       maxAttempts: maxAttempts,
       interval: 0,
       action: { self.forceTap() },
-      until: { confirmation.wait(timeout: timeout) }
+      until: { await confirmation.wait(timeout: timeout) }
     )
   }
 
@@ -122,16 +122,16 @@ extension XCUIElement {
     untilExists confirmation: XCUIElement,
     using strategies: [TapStrategy],
     timeout: TimeInterval = ScaledTimeouts.element
-  ) -> Bool {
+  ) async -> Bool {
     for strategy in strategies {
       if confirmation.exists { return true }
       // Once the source element is gone the tap has already navigated; stop tapping and fall
       // through to the final wait so a slow-rendering destination is not abandoned mid-transition.
       guard exists else { break }
       strategy.apply(to: self)
-      if confirmation.wait(timeout: timeout) { return true }
+      if await confirmation.wait(timeout: timeout) { return true }
     }
-    return confirmation.wait(timeout: timeout * 2)
+    return await confirmation.wait(timeout: timeout * 2)
   }
 
   /// A single tap technique tried by ``tap(untilExists:using:timeout:)``.
@@ -157,8 +157,10 @@ extension XCUIElement {
         case .activate:
           element.forceTap()
         case let .longPress(duration):
+          dismissHandledSystemAlert()
           element.press(forDuration: duration)
         case let .pressOffset(offset, duration):
+          dismissHandledSystemAlert()
           element.coordinate(withNormalizedOffset: offset).press(forDuration: duration)
       }
     }

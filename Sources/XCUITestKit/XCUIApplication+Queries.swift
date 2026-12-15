@@ -1,4 +1,4 @@
-public import XCTest
+public import XCUIAutomation
 
 @MainActor
 extension XCUIApplication {

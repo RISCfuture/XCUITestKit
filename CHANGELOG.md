@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** The kit is for UI tests written with Swift Testing (Xcode 27.3). It links
+  XCUIAutomation and Swift Testing instead of XCTest, and its asserting helpers record Swift Testing
+  issues. An issue recorded from an `XCTestCase` still fails that test, so a bundle can move over
+  one file at a time.
+- **Breaking:** The asserting helpers take `sourceLocation: SourceLocation` in place of `file:` and
+  `line:`: `assertExists`, `assertHidden`, `assertNeverAppears`, `tapStable`,
+  `coordinateTapWhenFrameStable`, `commitByMovingFocus(to:)`, `clearAndType`,
+  `selectPickerOption(_:in:)`, `clickMenuItem(_:in:)`, `selectTab(_:)`, and
+  `selectSettingsTab(_:)`. A file that calls one imports `Testing`.
+- **Breaking:** Every helper that waits is async and suspends the test while it waits: the
+  `XCUIElement` waits and asserts, `waitUntilFrameStable`, `waitUntilSettled`, `setSwitch(to:)`,
+  `makeVisible(element:)`, `swipeToTop`, `commitByMovingFocus(to:)`, `clearAndType`,
+  `tap(untilExists:using:timeout:)`, `launchAndWaitUntilReady`, `scrollToElement`,
+  `scrollIntoSafeBand`, `dismissKeyboardStable`, `selectPickerOption(_:in:)`, `focusWindow`,
+  `clickMenuItem(_:in:)`, `selectTab(_:)`, `selectSettingsTab(_:)`, `openSettings()`, and
+  `AXRecovery.run`, whose closures may now be async. They suspend before they look and at least
+  every five seconds while they wait, and look again until their deadline when XCUIAutomation cuts
+  one of its own waits short.
+- `waitFor(_:timeout:)`, and the helpers that wait through it (`waitUntilHittable(timeout:)`,
+  `setSwitch(to:)`, `clearAndType`, `selectSettingsTab(_:)`), check every 0.1 seconds instead of
+  about once a second, suspending between checks. A wait now makes about ten times as
+  many accessibility queries, which a loaded CI simulator may feel.
+
+### Added
+
+- The `.terminatesApp` test and suite trait terminates the target application, and every app
+  `launchAndWaitUntilReady` launched, when each test ends. Under Xcode 27.3, an app a test leaves
+  running makes XCUIAutomation's waits in the next test return `false` early and its other
+  blocking calls throw "Interrupted by waiter". Give the trait to every UI-test suite.
+- The `.handlingSystemAlerts(buttonLabels:)` test and suite trait clears a system alert out of the
+  way before the kit's tap helpers (`forceTap`, `tapStable`, `coordinateTapWhenFrameStable`, the
+  `tap(until…)` retries, `setSwitch`) touch the app, for a prompt whose timing a test cannot
+  predict.
+- `SystemAlert.dismissIfPresent(accepting:labels:)` taps a button on the system alert that is up
+  now, without waiting for one.
+
+### Removed
+
+- `XCTestCase.addSystemAlertMonitor(description:buttonLabels:)`. Use the
+  `.handlingSystemAlerts(buttonLabels:)` trait, or `SystemAlert.dismiss(accepting:labels:timeout:)`
+  where the alert's timing is known.
+
 ### Fixed
 
 - `ios-ci.yml`'s rescue pass reruns failed Swift Testing tests. It selected none of them, because

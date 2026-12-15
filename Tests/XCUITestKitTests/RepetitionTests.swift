@@ -4,9 +4,12 @@ import Testing
 
 struct `Repeating a gesture until unchanged` {
   /// Repeats a gesture against `positions`, where the reading after `n` gestures is `positions[n]`.
-  private func gestureCount(over positions: [Int], limit: UInt) -> (settled: Bool, gestures: Int) {
+  private func gestureCount(
+    over positions: [Int],
+    limit: UInt
+  ) async -> (settled: Bool, gestures: Int) {
     var gestures = 0
-    let settled = Repetition.untilUnchanged(
+    let settled = await Repetition.untilUnchanged(
       limit: limit,
       reading: { positions[min(gestures, positions.count - 1)] },
       gesture: { gestures += 1 }
@@ -22,15 +25,15 @@ struct `Repeating a gesture until unchanged` {
   func `stops at the first gesture that leaves the reading where it was`(
     positions: [Int],
     expectedGestures: Int
-  ) {
-    let outcome = gestureCount(over: positions, limit: 10)
+  ) async {
+    let outcome = await gestureCount(over: positions, limit: 10)
     #expect(outcome.settled)
     #expect(outcome.gestures == expectedGestures)
   }
 
   @Test
-  func `gives up after the limit when every gesture changes the reading`() {
-    let outcome = gestureCount(over: Array(0...10), limit: 4)
+  func `gives up after the limit when every gesture changes the reading`() async {
+    let outcome = await gestureCount(over: Array(0...10), limit: 4)
     #expect(!outcome.settled)
     #expect(outcome.gestures == 4)
   }

@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/RISCfuture/XCUITestKit/actions/workflows/ci.yml/badge.svg)](https://github.com/RISCfuture/XCUITestKit/actions/workflows/ci.yml)
 
-A shared XCUITest robustness toolkit for iOS, macOS, watchOS, and visionOS UI
-tests. It consolidates the wait / tap / text-entry / page-object helpers that
+A shared robustness toolkit for Swift Testing UI tests on iOS, macOS, watchOS,
+and visionOS, built on XCUIAutomation. It consolidates the wait / tap / text-entry / page-object helpers that
 several apps had each reinvented, and adds the one mitigation they were all
 missing: recovery from the accessibility-server failures that dominate slow-CI
 flakes.
@@ -11,17 +11,24 @@ flakes.
 ## Requirements
 
 - A UI-test target on iOS 16+, macOS 13+, watchOS 9+, or visionOS 1+.
-- Built with Xcode's toolchain — the XCUI automation types ship with Xcode's
-  XCTest, not the open-source swift.org toolchain.
+- Built with Xcode's toolchain — XCUIAutomation ships with Xcode, not the
+  open-source swift.org toolchain. UI tests written with Swift Testing need
+  Xcode 27.3 or later.
+
+The kit links XCUIAutomation and Swift Testing, not XCTest. Its asserting
+helpers record Swift Testing issues, attributed to the caller through a
+`sourceLocation` parameter that defaults to the call site; a file that calls one
+imports `Testing`. An issue recorded from an `XCTestCase` is reported as an
+XCTest failure, so a bundle can move its tests over one file at a time.
 
 The platform-agnostic core (timeouts, waits, asserts, frame-stability taps,
 scrolling, retry/recovery) works on all four platforms. The soft-keyboard,
 SpringBoard, and tab-bar helpers (`clearAndType`, `dismissKeyboardStable`,
-`scrollToTop`, `tabButton`/`tapTab`, `SystemAlert.dismiss` / `SystemAlert.springboard`,
-and `addSystemAlertMonitor`) are iOS-only, and the window / menu-bar / tab helpers
+`scrollToTop`, `tabButton`/`tapTab`, `SystemAlert.dismiss` / `SystemAlert.dismissIfPresent` /
+`SystemAlert.springboard`, and the `.handlingSystemAlerts()` trait) are iOS-only, and the window / menu-bar / tab helpers
 (`focusWindow`, `clickMenuItem`, `selectTab` / `selectSettingsTab` / `openSettings`) are
 macOS-only.
-tvOS is unsupported: it has no coordinate/touch/swipe XCUITest surface (it is
+tvOS is unsupported: it has no coordinate/touch/swipe XCUIAutomation surface (it is
 `XCUIRemote` focus-driven), so the interaction helpers cannot apply.
 
 ## Installation
@@ -31,7 +38,7 @@ target only** (`CloudKitSchemaTesting`, below, goes in a unit-test target
 instead):
 
 ```swift
-.package(url: "https://github.com/RISCfuture/XCUITestKit", from: "1.0.0")
+.package(url: "https://github.com/RISCfuture/XCUITestKit", from: "2.0.0")
 ```
 
 ```swift
@@ -46,37 +53,65 @@ instead):
 | Type | Purpose |
 |------|---------|
 | `ScaledTimeouts` | CI-scalable timeouts. Reads a multiplier from `XCUITEST_TIMEOUT_MULTIPLIER` (positive `Double`); defaults to `1` locally. Exposes `element` / `short` / `slowElement` / `launch`. |
-| `XCUIElement` waits | `wait`, `wait(scaledSeconds:)`, `waitFor(_:)`, `waitUntilHittable`, `waitUntilGone`, and asserting variants `assertExists` / `assertHidden` / `assertNeverAppears` (each takes an optional leading `message` appended to the kit's auto-generated failure text). Each returns at once when its condition already holds, where XCTest's own waits take about a second to report it. |
-| `XCUIElement` interaction | `forceTap`, `tapStable` / `coordinateTapWhenFrameStable` (frame-stability polling to dodge "Activation point invalid" and Liquid Glass hittability; each holds the touch for `tapHoldDuration`, because an iOS 26 SwiftUI control drops an instantaneous one — pass `holdFor: 0` to opt out), `waitUntilFrameStable` (synchronous, non-asserting frame settle), `waitUntilSettled` (the same, also waiting for the element to exist and be hittable — use it on a just-opened macOS window before its first click), `isVisible`, `isOn` (normalizes a toggle/switch/checkbox's `Int`/`String`/`Bool` value bridging), `setSwitch(to:)` (drive a toggle to a state and report whether it got there, lengthening the hold on each retry), `makeVisible` (reveal an element inside a known scroll container), `swipeToTop` (swipe a scroll container down until its content stops moving), `commitByMovingFocus` (end editing on a Return-less `numberPad`/`decimalPad` field by focusing a sibling). |
+| `XCUIElement` waits | `wait`, `wait(scaledSeconds:)`, `waitFor(_:)`, `waitUntilHittable`, `waitUntilGone`, and asserting variants `assertExists` / `assertHidden` / `assertNeverAppears` (each takes an optional leading `message` appended to the kit's auto-generated failure text). Each returns at once when its condition already holds, where XCUIAutomation's own waits take about a second to report it. Every helper that waits is async, suspends the test while it waits, and looks again until its deadline when XCUIAutomation cuts one of its own waits short (see `.terminatesApp`). The asserting variants record a Swift Testing issue at the caller's `sourceLocation`. |
+| `XCUIElement` interaction | `forceTap`, `tapStable` / `coordinateTapWhenFrameStable` (frame-stability polling to dodge "Activation point invalid" and Liquid Glass hittability; each holds the touch for `tapHoldDuration`, because an iOS 26 SwiftUI control drops an instantaneous one — pass `holdFor: 0` to opt out), `waitUntilFrameStable` (non-asserting frame settle), `waitUntilSettled` (the same, also waiting for the element to exist and be hittable — use it on a just-opened macOS window before its first click), `isVisible`, `isOn` (normalizes a toggle/switch/checkbox's `Int`/`String`/`Bool` value bridging), `setSwitch(to:)` (drive a toggle to a state and report whether it got there, lengthening the hold on each retry), `makeVisible` (reveal an element inside a known scroll container), `swipeToTop` (swipe a scroll container down until its content stops moving), `commitByMovingFocus` (end editing on a Return-less `numberPad`/`decimalPad` field by focusing a sibling). |
 | `XCUIApplication` queries | `descendant(id:)` (identifier lookup, any type), `staticText(value:)` (find a `Text` by the string it shows — SwiftUI surfaces it as `value`, not `label`). |
 | `XCUIElement.clearAndType(_:app:perCharacter:)` _(iOS)_ | Clears and types text, **asserting the soft keyboard surfaced before typing** (kills the "Neither element nor any descendant has keyboard focus" flake) and clearing by reading the value back. `perCharacter` types one character at a time for self-canonicalizing formatter fields where a single burst races the format round-trip. |
 | `XCUIApplication` helpers | `scrollToElement(_:direction:maxSwipes:)` (whole-screen directional scroll with a home-indicator-safe buffer; complements `makeVisible`), `launchAndWaitUntilReady` (foreground wait scaled by the multiplier; disables `os_log` stderr mirroring). iOS-only: `tabButton` / `tapTab` (iPhone tab bar vs iPad floating tabs), `dismissKeyboardStable(doneButtonIdentifier:)` (taps a Done button by identifier first, then nav-bar/swipe fallbacks), `scrollToTop`. macOS-only: `focusWindow(_:openingWith:modifiers:)` (raises **and focuses** a window by title, re-sending its scene shortcut so focus transfers across overlapping restored windows where `click()` only raises), `clickMenuItem(_:in:)` (drive a menu-bar command with no shortcut, matching the item by identifier or title), `selectTab(_:)` / `selectSettingsTab(_:)` / `openSettings()` (drive a SwiftUI `TabView`/`Settings` scene, whose tabs are `Button`s addressed by `title`; `selectSettingsTab` confirms the switch via the settings window's title). |
+| `SystemAlert` _(iOS)_ | `dismiss(accepting:labels:timeout:)` taps a permission prompt's button on SpringBoard at a known point in the flow, polling until it appears; `dismissIfPresent(accepting:labels:)` answers for the screen as it is now. For a prompt whose timing you cannot predict, the `.handlingSystemAlerts(buttonLabels:)` test or suite trait has the kit's tap helpers (`forceTap` and the helpers built on it, `tapStable`, `coordinateTapWhenFrameStable`, the `tap(until…)` retries, `setSwitch`) clear it first. |
+| `AppTermination` | The `.terminatesApp` test or suite trait terminates the target application, and every app `launchAndWaitUntilReady` launched, when each test ends. Give it to every UI-test suite: see [Usage](#usage). |
 | `AXRecovery` | `run(maxAttempts:isHealthy:relaunch:action:)` — do → probe health → terminate+relaunch → retry. The in-test complement to a CI "retry on a fresh simulator" pass; targets `kAXErrorServerNotFound`. |
 
 ## Usage
 
 ```swift
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-final class AboutTests: XCTestCase {
-  @MainActor
-  func testAboutScreen() {
-    let app = XCUIApplication()
-    app.launchAndWaitUntilReady(readyElement: { $0.tabBars.firstMatch })
+@MainActor
+@Suite(.terminatesApp, .handlingSystemAlerts(buttonLabels: ["Allow While Using App"]))
+struct `About screen` {
+  let app = XCUIApplication()
 
+  init() async {
+    await app.launchAndWaitUntilReady(readyElement: { $0.tabBars.firstMatch })
+  }
+
+  @Test
+  func `shows the user's name`() async {
     app.tapTab("About")
-    app.navigationBars["About"].assertExists()
+    await app.navigationBars["About"].assertExists()
 
     let nameField = app.textFields["fullName"]
-    nameField.clearAndType("Ada Lovelace", app: app)
+    await nameField.clearAndType("Ada Lovelace", app: app)
+    #expect(nameField.value as? String == "Ada Lovelace")
   }
+}
+```
+
+Give every UI-test suite the `.terminatesApp` trait. When a test ends with its
+app still running, the next test's `launch()` terminates it, and XCTest then
+waits up to 20 seconds for a crash report from it while the new test runs. When
+that wait gives up, about 20 seconds into the new test, every blocking
+XCUIAutomation call in flight is interrupted: element waits return `false` at
+once, and other blocking calls throw "Interrupted by waiter". The trait
+terminates the app at the end of each test, so the next launch has nothing to
+terminate.
+
+A helper that asserts on its caller's behalf takes a `sourceLocation` and passes
+it on, so a failure points at the test rather than the helper:
+
+```swift
+func assertShown(sourceLocation: SourceLocation = #_sourceLocation) async {
+  await sheet.assertExists(sourceLocation: sourceLocation)
 }
 ```
 
 Set the CI multiplier in your UI-test plan's environment variables, e.g.
 `XCUITEST_TIMEOUT_MULTIPLIER = 3`, so every wait scales up on slow runners
-without touching test code.
+without touching test code. From `xcodebuild`, pass it as
+`TEST_RUNNER_XCUITEST_TIMEOUT_MULTIPLIER=3`.
 
 ## CI: hardened simulator setup
 

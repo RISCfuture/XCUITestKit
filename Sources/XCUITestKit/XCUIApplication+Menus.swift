@@ -1,5 +1,7 @@
 #if os(macOS)
-  public import XCTest
+  public import Foundation
+  public import Testing
+  public import XCUIAutomation
 
   @MainActor
   extension XCUIApplication {
@@ -22,8 +24,7 @@
        - menu: The top-level menu's title as it appears in the menu bar (e.g. `"File"`).
        - item: The command's accessibility identifier or visible title.
        - timeout: How long to wait for the item to appear. Defaults to `ScaledTimeouts.element`.
-       - file: Source file to attribute a failure to. Defaults to the caller's.
-       - line: Source line to attribute a failure to. Defaults to the caller's.
+       - sourceLocation: Where to attribute a failure. Defaults to the caller's location.
      - Returns: the menu-item element (already clicked).
      */
     @discardableResult
@@ -31,19 +32,17 @@
       _ item: String,
       in menu: String,
       timeout: TimeInterval = ScaledTimeouts.element,
-      file: StaticString = #filePath,
-      line: UInt = #line
-    ) -> XCUIElement {
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> XCUIElement {
       let bar = menuBars.firstMatch
       bar.menuBarItems[menu].click()
       let entry = bar.menuItems.matching(
         NSPredicate(format: "identifier == %@ OR title == %@", item, item)
       ).firstMatch
-      if !entry.wait(timeout: timeout) {
-        XCTFail(
+      if await !entry.wait(timeout: timeout) {
+        Issue.record(
           "Menu item “\(item)” not found under “\(menu)” within \(timeout)s",
-          file: file,
-          line: line
+          sourceLocation: sourceLocation
         )
       }
       entry.click()

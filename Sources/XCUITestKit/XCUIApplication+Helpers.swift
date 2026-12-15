@@ -1,4 +1,4 @@
-public import XCTest
+public import XCUIAutomation
 
 @MainActor
 extension XCUIApplication {
@@ -17,7 +17,7 @@ extension XCUIApplication {
   /**
    Disable `os_log`'s stderr mirroring for this launch.
 
-   Under XCTest, `os_log` mirrors to stderr; on CI the app's stderr is a
+   Under a UI test, `os_log` mirrors to stderr; on CI the app's stderr is a
    captured pipe, and when it fills, the app's `writev` blocks the main thread
    during accessibility snapshots — stalling wait-for-idle until the test times
    out. Call before `launch()`, or use
@@ -46,16 +46,18 @@ extension XCUIApplication {
     readyElement: (XCUIApplication) -> XCUIElement,
     foregroundTimeout: TimeInterval = ScaledTimeouts.launch,
     disablingLogStderrMirroring: Bool = true
-  ) {
+  ) async {
     if disablingLogStderrMirroring { disableLogStderrMirroring() }
+    AppTermination.launchedApps?.add(self)
     launch()
-    waitUntilForeground(timeout: foregroundTimeout)
-    readyElement(self).wait(timeout: ScaledTimeouts.slowElement)
+    await waitUntilForeground(timeout: foregroundTimeout)
+    await readyElement(self).wait(timeout: ScaledTimeouts.slowElement)
   }
 
-  private func waitUntilForeground(timeout: TimeInterval) {
-    guard state != .runningForeground else { return }
-    _ = wait(for: .runningForeground, timeout: timeout)
+  private func waitUntilForeground(timeout: TimeInterval) async {
+    _ = await Polling.inSlices(timeout: timeout) {
+      state == .runningForeground || wait(for: .runningForeground, timeout: $0)
+    }
   }
 
   /**
@@ -76,9 +78,10 @@ extension XCUIApplication {
     _ element: XCUIElement,
     direction: ScrollDirection = .up,
     maxSwipes: UInt = 20
-  ) {
+  ) async {
     var swipes: UInt = 0
     while !isCenterOnscreen(element), swipes < maxSwipes {
+      await Polling.suspend()
       gentleSwipe(direction)
       swipes += 1
     }
@@ -138,7 +141,7 @@ extension XCUIApplication {
     topFraction: CGFloat = 0.20,
     bottomFraction: CGFloat = 0.66,
     maxAttempts: UInt = 5
-  ) {
+  ) async {
     guard element.exists else { return }
     let scroller = container ?? collectionViews.firstMatch
     guard scroller.exists else { return }
@@ -146,6 +149,7 @@ extension XCUIApplication {
     guard windowHeight > 0 else { return }
 
     for _ in 0..<maxAttempts {
+      await Polling.suspend()
       let frameBeforeNudge = element.frame
 
       if frameBeforeNudge.minY < windowHeight * topFraction {
@@ -237,7 +241,7 @@ extension XCUIApplication {
 
      Only fires when a keyboard is actually present.
      */
-    public func dismissKeyboardStable(doneButtonIdentifier: String? = nil) {
+    public func dismissKeyboardStable(doneButtonIdentifier: String? = nil) async {
       let keyboard = keyboards.firstMatch
       guard keyboard.exists else { return }
 
@@ -245,7 +249,7 @@ extension XCUIApplication {
         let doneButton = buttons[doneButtonIdentifier].firstMatch
         if doneButton.exists, doneButton.isHittable {
           doneButton.tap()
-          keyboard.waitUntilGone()
+          await keyboard.waitUntilGone()
           return
         }
       }
@@ -253,7 +257,7 @@ extension XCUIApplication {
       let navBar = navigationBars.firstMatch
       if navBar.exists, navBar.isHittable {
         navBar.tap()
-        if keyboard.waitUntilGone() { return }
+        if await keyboard.waitUntilGone() { return }
       }
 
       let deadline = Date().addingTimeInterval(ScaledTimeouts.element)
@@ -261,7 +265,9 @@ extension XCUIApplication {
         let start = coordinate(withNormalizedOffset: Self.dismissSwipeStart)
         let end = coordinate(withNormalizedOffset: Self.dismissSwipeEnd)
         start.press(forDuration: Self.dismissSwipeDuration, thenDragTo: end)
-        keyboard.waitUntilGone(timeout: ScaledTimeouts.scaled(Self.keyboardDismissPollSeconds))
+        await keyboard.waitUntilGone(
+          timeout: ScaledTimeouts.scaled(Self.keyboardDismissPollSeconds)
+        )
       }
     }
   }

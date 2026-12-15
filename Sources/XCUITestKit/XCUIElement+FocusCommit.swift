@@ -1,4 +1,5 @@
-public import XCTest
+public import Testing
+public import XCUIAutomation
 
 @MainActor
 extension XCUIElement {
@@ -15,17 +16,19 @@ extension XCUIElement {
    Unlike the keyboard-centric text-entry helpers this lives outside any
    soft-keyboard assumption — it only taps a sibling — so it is available on
    every platform.
+
+   - Parameters:
+     - other: The focusable element to move first responder to.
+     - sourceLocation: Where to attribute a failure. Defaults to the caller's location.
    */
   public func commitByMovingFocus(
     to other: XCUIElement,
-    file: StaticString = #filePath,
-    line: UInt = #line
-  ) {
-    XCTAssertTrue(
-      other.wait(),
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) async {
+    #expect(
+      await other.wait(),
       "Sibling field for focus-commit never appeared",
-      file: file,
-      line: line
+      sourceLocation: sourceLocation
     )
     other.forceTap()
   }
