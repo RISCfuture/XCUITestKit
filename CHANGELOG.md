@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-15
+
 ### Changed
 
 - **Breaking:** The kit is for UI tests written with Swift Testing (Xcode 27.3). It links
